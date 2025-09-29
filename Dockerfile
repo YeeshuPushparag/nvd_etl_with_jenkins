@@ -1,28 +1,18 @@
-# Use official Python slim image
+# Use Python slim image
 FROM python:3.9-slim
 
-# Set a working directory inside the container
+# Set working directory inside container
 WORKDIR /app
 
-# Copy requirements file first (helps caching)
+# Copy only requirements first for caching
 COPY requirements.txt .
 
 # Install Python dependencies
-RUN pip install --upgrade pip \
-    && pip install -r requirements.txt
+RUN pip install --upgrade pip && \
+    pip install -r requirements.txt
 
-# Copy the rest of your ETL scripts into the container
+# Copy all code (assumes Jenkins workspace has cloned repo)
 COPY . .
 
-# Set environment variables defaults (can be overridden by Jenkins)
-ENV AWS_REGION=ap-south-1 \
-    S3_BUCKET=nvd-bucket-pushparag \
-    S3_PREFIX=etl/nvd \
-    SNOWFLAKE_ACCOUNT=xn28036.ap-southeast-1 \
-    SNOWFLAKE_WAREHOUSE=MY_WH \
-    SNOWFLAKE_DATABASE=NVD_DB \
-    SNOWFLAKE_SCHEMA=NVD_SCHEMA \
-    SNOWFLAKE_TABLE=NVD_TABLE
-
-# Default command: keep container alive (override in Jenkins)
-CMD ["sleep", "infinity"]
+# Set default command to run both ETL scripts sequentially
+CMD ["sh", "-c", "python etl_historical.py && python etl_daily.py"]
