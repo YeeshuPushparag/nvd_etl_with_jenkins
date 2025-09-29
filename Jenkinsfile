@@ -2,44 +2,34 @@ pipeline {
     agent any
 
     environment {
-        // Sensitive credentials from Jenkins Credentials Manager
-        AWS_ACCESS_KEY_ID     = credentials('aws-access-key-id')
-        AWS_SECRET_ACCESS_KEY = credentials('aws-secret-access-key')
-        NVD_API_KEY           = credentials('nvd-api-key')
-        SNOWFLAKE_USER        = credentials('snowflake-user')
-        SNOWFLAKE_PASSWORD    = credentials('snowflake-password')
-
-        // Non-sensitive configuration
-        AWS_REGION            = 'ap-south-1'
-        S3_BUCKET             = 'nvd-bucket-pushparag'
-        S3_PREFIX             = 'etl/nvd'
-        SNOWFLAKE_ACCOUNT     = 'xn28036.ap-southeast-1'
-        SNOWFLAKE_WAREHOUSE   = 'MY_WH'
-        SNOWFLAKE_DATABASE    = 'NVD_DB'
-        SNOWFLAKE_SCHEMA      = 'NVD_SCHEMA'
-        SNOWFLAKE_TABLE       = 'NVD_TABLE'
+        ENV_FILE = '/home/ec2-user/nvd_etl/.env'  // path to your env file
     }
 
     stages {
-        stage('Checkout') {
+        stage('Checkout Code') {
             steps {
-                git branch: 'main', url: 'git@github.com:YeeshuPushparag/nvd_etl_with_jenkins.git'
+                // Clone the repo
+                sh 'git clone https://github.com/YeeshuPushparag/nvd_etl_with_jenkins.git /home/ec2-user/nvd_etl'
             }
         }
 
-        stage('Build Docker Image') {
+        stage('Build & Run Docker') {
             steps {
                 script {
-                    docker.build('nvd-etl:latest')
-                }
-            }
-        }
+                    // Build Docker image
+                    docker.build('nvd-etl:latest', '/home/ec2-user/nvd_etl')
 
-        stage('Run ETL Daily') {
-            steps {
-                script {
-                    docker.image('nvd-etl:latest').inside {
-                        sh 'python etl_daily.py'
+                    // Run container with env vars loaded from .env
+                    docker.image('nvd-etl:latest').inside("-v /home/ec2-user/nvd_etl:/app --env-file ${ENV_FILE}") {
+                        sh '''
+                        cd /app
+                        pip install --upgrade pip
+                        pip install -r requirements.txt
+                        
+                        # Run ETL scripts
+                        python etl_historical.py
+                        python etl_daily.py
+                        '''
                     }
                 }
             }
@@ -48,13 +38,10 @@ pipeline {
 
     post {
         success {
-            echo 'ETL Daily ran successfully!'
+            echo 'ETL Pipeline completed successfully!'
         }
         failure {
-            echo 'ETL Daily failed! Check the logs.'
-        }
-        always {
-            echo 'Pipeline finished.'
+            echo 'ETL Pipeline failed! Check logs.'
         }
     }
 }
